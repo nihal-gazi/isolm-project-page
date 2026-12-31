@@ -28,6 +28,7 @@
         <a href="#citation">Citation</a>
         <a class="nav-cta" href="#demo">Run On-Device</a>
       </div>
+      <a class="nav-cta nav-mobile-cta" href="#demo">Live Demo</a>
     </div>
   </nav>
 
@@ -274,10 +275,10 @@
         <!-- Live Telemetry Strip -->
         <div class="demo-telemetry">
           <span>Active Vocab: <strong id="statVocab">21,264</strong></span>
-          <span>Adapted OOV Words: <strong id="statAdapted">0</strong></span>
-          <span>Decode Speed: <strong id="statSpeed">—</strong></span>
-          <span>Local Cache: <strong id="statCache">Browser Cache API</strong></span>
-          <span>Execution: <strong>100% Client-Side WASM SIMD</strong></span>
+          <span>Adapted OOV: <strong id="statAdapted">0</strong></span>
+          <span>Memory: <strong id="statMemory">Last 6 msgs</strong></span>
+          <span>Speed: <strong id="statSpeed">—</strong></span>
+          <span>Cache: <strong id="statCache">Cache API</strong></span>
         </div>
 
         <!-- Mode Tabs -->
@@ -386,6 +387,22 @@
 
           <!-- Controls & Probability Inspector Sidebar -->
           <aside class="demo-sidebar">
+            <div class="ctrl-group memory-ctrl-card">
+              <div class="memory-header-row">
+                <h4 style="margin:0">Context Memory</h4>
+                <button type="button" id="btnAutoCalibrate" class="btn btn-sm btn-teal" title="Run a short on-device benchmark to pick the ideal message memory cap for this device">Auto-Calibrate</button>
+              </div>
+              <label class="toggle-row" style="margin-bottom:0.65rem">
+                <input id="ctrlCapMemory" type="checkbox" checked />
+                <span><strong>Cap memory</strong> (last K messages)</span>
+              </label>
+              <div id="memoryCapSliderWrap" class="slider-row" style="margin-bottom:0.45rem">
+                <label for="ctrlMemoryCap">Memory Cap <span id="valMemoryCap" class="val">6 msgs</span></label>
+                <input id="ctrlMemoryCap" type="range" min="1" max="12" step="1" value="6" />
+              </div>
+              <div id="calStatus" class="cal-status">Auto-calibrates once on first model load.</div>
+            </div>
+
             <div class="ctrl-group">
               <h4>Decoding Controls</h4>
               <div class="slider-row">

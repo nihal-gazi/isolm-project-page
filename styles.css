@@ -58,6 +58,7 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   line-height: 1.65;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -147,6 +148,9 @@ code {
 }
 .nav-cta:hover {
   background: var(--accent-hover);
+}
+.nav-mobile-cta {
+  display: none;
 }
 
 /* ---------- Container & Sections ---------- */
@@ -858,6 +862,37 @@ h2.section-title {
   accent-color: var(--accent);
   cursor: pointer;
 }
+.slider-row.is-disabled {
+  opacity: 0.45;
+}
+.slider-row.is-disabled input[type="range"] {
+  cursor: not-allowed;
+}
+
+.memory-ctrl-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 0.9rem;
+}
+.memory-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+.memory-header-row .btn-sm {
+  padding: 0.28rem 0.62rem;
+  font-size: 0.75rem;
+}
+.cal-status {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--teal);
+  margin-top: 0.25rem;
+}
 
 .toggle-row {
   display: flex;
@@ -1297,7 +1332,7 @@ footer {
   margin-bottom: 0.65rem;
 }
 
-/* ---------- Responsive ---------- */
+/* ---------- Responsive (Tablet & 9:16 Narrow Mobile) ---------- */
 @media (max-width: 960px) {
   .metrics-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1310,6 +1345,9 @@ footer {
   .dialogue-grid {
     grid-template-columns: 1fr;
   }
+  .demo-body {
+    min-height: 0;
+  }
   .demo-sidebar {
     border-left: none;
     border-top: 1px solid var(--border);
@@ -1320,13 +1358,193 @@ footer {
 }
 
 @media (max-width: 600px) {
+  .container {
+    padding: 0 0.85rem;
+  }
+  .nav-inner {
+    padding: 0.65rem 0.85rem;
+  }
   .nav-links {
     display: none;
   }
-  .metrics-strip {
-    grid-template-columns: 1fr;
+  .nav-mobile-cta {
+    display: inline-flex;
+    align-items: center;
   }
   section {
-    padding: 3rem 0;
+    padding: 2.5rem 0;
+  }
+  .hero {
+    padding: 2.5rem 0 2.25rem;
+  }
+  .hero-badge {
+    font-size: 0.72rem;
+    padding: 0.26rem 0.7rem;
+  }
+  .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+    margin-bottom: 2rem;
+  }
+  .hero-actions .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+  .metrics-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+  .metric-card {
+    padding: 0.85rem 0.9rem;
+  }
+  .metric-value {
+    font-size: 1.4rem;
+  }
+  .abstract-box {
+    padding: 1.15rem 1rem;
+  }
+  .abstract-box p {
+    font-size: 0.94rem;
+  }
+  .diagram-card,
+  .geo-panel {
+    padding: 0.95rem;
+  }
+  #geoCanvas {
+    height: 235px;
+  }
+
+  /* 9:16 Mobile Demo & Chat Ergonomics */
+  .demo-shell {
+    border-radius: var(--radius-md);
+  }
+  .demo-topbar {
+    padding: 0.9rem;
+    gap: 0.75rem;
+  }
+  .demo-model-title {
+    flex-wrap: wrap;
+    font-size: 0.92rem;
+    word-break: break-word;
+  }
+  .demo-model-meta {
+    font-size: 0.75rem;
+    line-height: 1.45;
+  }
+  .demo-load-actions {
+    width: 100%;
+  }
+  .demo-load-actions #btnLoadModel {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+  .progress-wrap {
+    padding: 0.7rem 0.9rem;
+  }
+  .progress-label-row {
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 0.74rem;
+  }
+  .demo-telemetry {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem 0.65rem;
+    padding: 0.55rem 0.9rem;
+    font-size: 0.71rem;
+  }
+  .demo-tabs {
+    padding: 0.45rem 0.65rem 0;
+    gap: 0.2rem;
+    -webkit-overflow-scrolling: touch;
+  }
+  .demo-tab {
+    padding: 0.5rem 0.72rem;
+    font-size: 0.8rem;
+  }
+  .demo-main {
+    padding: 0.8rem;
+  }
+
+  /* Single swipeable row for starter prompts so chat stays above the fold */
+  .presets-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 0.2rem;
+    margin-bottom: 0.65rem;
+  }
+  .presets-row::-webkit-scrollbar {
+    display: none;
+  }
+  .preset-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-size: 0.76rem;
+    padding: 0.36rem 0.72rem;
+  }
+
+  .chat-messages {
+    min-height: 46dvh;
+    max-height: 54dvh;
+    padding: 0.7rem;
+    gap: 0.65rem;
+    margin-bottom: 0.7rem;
+  }
+  .msg {
+    max-width: 92%;
+    padding: 0.65rem 0.82rem;
+    font-size: 0.91rem;
+  }
+  .msg.system-note {
+    font-size: 0.72rem;
+    padding: 0.38rem 0.6rem;
+  }
+
+  /* Full-width input (16px avoids iOS zoom) + thumb-friendly action row */
+  .chat-composer {
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .chat-composer input[type="text"] {
+    flex: 1 1 100%;
+    width: 100%;
+    font-size: 16px;
+    padding: 0.68rem 0.82rem;
+  }
+  .chat-composer #btnSendChat {
+    flex: 1 1 auto;
+    min-height: 42px;
+  }
+  .chat-composer #btnStopChat,
+  .chat-composer #btnResetChat {
+    min-height: 42px;
+    padding: 0.45rem 0.85rem;
+  }
+
+  .demo-sidebar {
+    padding: 0.95rem 0.85rem;
+    gap: 0.95rem;
+  }
+
+  /* Narrow tables & BibTeX */
+  .bench-tabs {
+    flex-direction: column;
+  }
+  .bench-tab {
+    width: 100%;
+    text-align: left;
+    font-size: 0.83rem;
+    padding: 0.52rem 0.8rem;
+  }
+  th, td {
+    padding: 0.55rem 0.65rem;
+    font-size: 0.8rem;
+  }
+  .bibtex-box {
+    padding: 2.7rem 0.9rem 0.95rem;
+    font-size: 0.74rem;
   }
 }

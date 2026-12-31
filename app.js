@@ -1,8 +1,10 @@
 import { IsoLMWebEngine } from "./isolm-engine.js";
 
 const engine = new IsoLMWebEngine();
+const MEMORY_CAL_STORAGE_KEY = "isolm_mem_cal_v1";
 let abortController = null;
 let isGenerating = false;
+let isCalibrating = false;
 
 // =========================================================================
 // 1. Interactive Geometry Canvas (Raw Contrastive Cone vs ZCA Hypersphere)
@@ -216,8 +218,16 @@ const els = {
 
   statVocab: document.getElementById("statVocab"),
   statAdapted: document.getElementById("statAdapted"),
+  statMemory: document.getElementById("statMemory"),
   statSpeed: document.getElementById("statSpeed"),
   statCache: document.getElementById("statCache"),
+
+  ctrlCapMemory: document.getElementById("ctrlCapMemory"),
+  ctrlMemoryCap: document.getElementById("ctrlMemoryCap"),
+  valMemoryCap: document.getElementById("valMemoryCap"),
+  memoryCapSliderWrap: document.getElementById("memoryCapSliderWrap"),
+  btnAutoCalibrate: document.getElementById("btnAutoCalibrate"),
+  calStatus: document.getElementById("calStatus"),
 
   chatMessages: document.getElementById("chatMessages"),
   chatEmpty: document.getElementById("chatEmpty"),
@@ -286,7 +296,84 @@ function getDecodeConfig() {
     maxNewTokens: parseInt(els.ctrlMaxToks.value, 10),
     oovBoost: parseFloat(els.ctrlOovBoost.value),
     autoAdapt: els.ctrlAutoAdapt.checked,
+    capMemory: els.ctrlCapMemory.checked,
+    memoryCap: parseInt(els.ctrlMemoryCap.value, 10),
   };
+}
+
+function readSavedCalibration() {
+  try {
+    const raw = localStorage.getItem(MEMORY_CAL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.cap === "number" && parsed.cap >= 1 && parsed.cap <= 12) {
+      return parsed;
+    }
+  } catch (_) {
+    // Ignore private-mode storage errors
+  }
+  return null;
+}
+
+function saveCalibration(data) {
+  try {
+    localStorage.setItem(MEMORY_CAL_STORAGE_KEY, JSON.stringify(data));
+  } catch (_) {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
+function syncMemoryCapUI() {
+  const capped = els.ctrlCapMemory.checked;
+  const k = parseInt(els.ctrlMemoryCap.value, 10);
+  els.ctrlMemoryCap.disabled = !capped;
+  els.memoryCapSliderWrap.classList.toggle("is-disabled", !capped);
+  const msgLabel = k === 1 ? "1 msg" : `${k} msgs`;
+  els.valMemoryCap.textContent = capped ? msgLabel : `Off (${msgLabel})`;
+  if (els.statMemory) {
+    els.statMemory.textContent = capped ? `Last ${msgLabel}` : "Uncapped";
+  }
+}
+
+async function runAutoCalibrate({ forceEnableCap = false, autoTriggered = false } = {}) {
+  if (isCalibrating) return;
+  if (!engine.ready) {
+    const ok = await ensureModelLoaded({ skipAutoCalibrate: true });
+    if (!ok) return;
+  }
+
+  isCalibrating = true;
+  els.btnAutoCalibrate.disabled = true;
+  els.btnAutoCalibrate.textContent = "Calibrating...";
+  els.calStatus.textContent = autoTriggered
+    ? "First load detected — calibrating memory cap for your device..."
+    : "Running short on-device benchmark...";
+
+  try {
+    if (forceEnableCap && !els.ctrlCapMemory.checked) {
+      els.ctrlCapMemory.checked = true;
+    }
+    const res = await engine.calibrateMemoryCap((msg) => {
+      els.calStatus.textContent = msg;
+    });
+    els.ctrlMemoryCap.value = String(res.recommendedCap);
+    syncMemoryCapUI();
+    saveCalibration({
+      cap: res.recommendedCap,
+      tokS: res.estimatedTokS,
+      ms: res.estimatedMs,
+      ts: Date.now(),
+    });
+    const label = res.recommendedCap === 1 ? "1 msg" : `${res.recommendedCap} msgs`;
+    els.calStatus.textContent = `Calibrated for this device: last ${label} (~${res.estimatedTokS} tok/s)`;
+  } catch (err) {
+    console.error(err);
+    els.calStatus.textContent = `Calibration failed: ${err.message}`;
+  } finally {
+    isCalibrating = false;
+    els.btnAutoCalibrate.disabled = false;
+    els.btnAutoCalibrate.textContent = "Auto-Calibrate";
+  }
 }
 
 function updateTelemetry(speedStr = null) {
@@ -374,7 +461,7 @@ function renderOovBankGrid(filterText = "") {
 // =========================================================================
 // 3. Model Loading
 // =========================================================================
-async function ensureModelLoaded() {
+async function ensureModelLoaded({ skipAutoCalibrate = false } = {}) {
   if (engine.ready) return true;
   if (engine.loading) return false;
 
@@ -402,6 +489,11 @@ async function ensureModelLoaded() {
     setTimeout(() => {
       els.progressWrap.classList.remove("visible");
     }, 1200);
+
+    // Run short device memory-cap calibration automatically ONCE on first model load
+    if (!skipAutoCalibrate && !readSavedCalibration()) {
+      await runAutoCalibrate({ forceEnableCap: false, autoTriggered: true });
+    }
     return true;
   } catch (err) {
     console.error(err);
@@ -413,7 +505,10 @@ async function ensureModelLoaded() {
   }
 }
 
-els.btnLoad.addEventListener("click", ensureModelLoaded);
+els.btnLoad.addEventListener("click", () => ensureModelLoaded());
+els.btnAutoCalibrate.addEventListener("click", () => runAutoCalibrate({ forceEnableCap: true, autoTriggered: false }));
+els.ctrlCapMemory.addEventListener("change", syncMemoryCapUI);
+els.ctrlMemoryCap.addEventListener("input", syncMemoryCapUI);
 
 els.btnClearCache.addEventListener("click", async () => {
   await engine.clearCache();
@@ -473,7 +568,10 @@ async function handleSendMessage(text) {
     replyBubble.textContent = result.text;
     const meta = document.createElement("div");
     meta.className = "msg-meta";
-    meta.textContent = `${result.tokensGenerated} tokens · ${(result.elapsedMs / 1000).toFixed(2)}s (${tps} tok/s) · on-device`;
+    const ctxNote = cfg.capMemory
+      ? `ctx ${result.messagesSent} msg${result.messagesSent === 1 ? "" : "s"} (cap ${cfg.memoryCap})`
+      : `ctx ${result.messagesSent} msg${result.messagesSent === 1 ? "" : "s"} (uncapped)`;
+    meta.textContent = `${result.tokensGenerated} tokens · ${(result.elapsedMs / 1000).toFixed(2)}s (${tps} tok/s) · ${ctxNote}`;
     replyBubble.appendChild(meta);
     updateTelemetry(`${tps} tok/s`);
   } catch (err) {
@@ -733,6 +831,15 @@ copyBtn?.addEventListener("click", async () => {
     copyBtn.textContent = "Select & Copy";
   }
 });
+
+// Restore saved calibration (if previously calibrated on this device)
+const savedCal = readSavedCalibration();
+if (savedCal) {
+  els.ctrlMemoryCap.value = String(savedCal.cap);
+  const label = savedCal.cap === 1 ? "1 msg" : `${savedCal.cap} msgs`;
+  els.calStatus.textContent = `Saved calibration: last ${label} (~${savedCal.tokS} tok/s)`;
+}
+syncMemoryCapUI();
 
 initGeometryVisualizer();
 renderSessionOovChips();

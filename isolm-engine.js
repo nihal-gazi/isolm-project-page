@@ -177,8 +177,8 @@ export class IsoLMWebEngine {
     // Reusable logits buffer
     this._logitsBuf = null;
 
-    // Multi-turn dialogue memory (array of token-id arrays)
-    this.turns = [];
+    // Multi-turn dialogue memory: array of { role: "user" | "assistant", ids: number[] }
+    this.messages = [];
   }
 
   async clearCache() {
@@ -319,7 +319,7 @@ export class IsoLMWebEngine {
   }
 
   resetConversation() {
-    this.turns = [];
+    this.messages = [];
   }
 
   getSpecialId(tok) {
@@ -732,7 +732,86 @@ export class IsoLMWebEngine {
     return { tokenId: chosen, top5 };
   }
 
-  /** Stream a multi-turn reply token-by-token. */
+  /** Short real on-device micro-benchmark to pick a smooth memory cap (1..12 msgs) for this device. */
+  async calibrateMemoryCap(onStep = () => {}) {
+    if (!this.ready) throw new Error("Model is not loaded yet.");
+    const userId = this.getSpecialId(USER_TOK);
+    const asstId = this.getSpecialId(ASST_TOK);
+    const fallbackWord = this.baseVocabSize > 20 ? 15 : 1;
+
+    const makeDummySeq = (len) => {
+      const arr = new Array(len);
+      for (let i = 0; i < len; i++) {
+        arr[i] = i === 0 ? userId : i === len - 1 ? asstId : fallbackWord + (i % 32);
+      }
+      return arr;
+    };
+
+    // 1 quick warmup pass so WASM JIT caches are primed
+    onStep("Warming up WASM runtime...");
+    await this.predictDirection(makeDummySeq(16));
+
+    // Measure exact per-token latency (backbone + logits) at 4 representative context lengths
+    const probeLens = [20, 72, 136, 200];
+    const points = [];
+    for (const T of probeLens) {
+      onStep(`Benchmarking context length ${T} tokens...`);
+      const seq = makeDummySeq(T);
+      const t0 = performance.now();
+      const predDir = await this.predictDirection(seq);
+      this.computeLogits(predDir, 0.0);
+      const ms = performance.now() - t0;
+      points.push({ T, ms });
+      await new Promise((r) => setTimeout(r, 0));
+    }
+
+    // Piecewise linear interpolation of step latency (ms/tok) for any sequence length T
+    const estimateMs = (T) => {
+      if (T <= points[0].T) return points[0].ms;
+      for (let i = 1; i < points.length; i++) {
+        if (T <= points[i].T) {
+          const a = points[i - 1];
+          const b = points[i];
+          const frac = (T - a.T) / Math.max(1, b.T - a.T);
+          return a.ms + frac * (b.ms - a.ms);
+        }
+      }
+      return points[points.length - 1].ms;
+    };
+
+    // Estimate ~18 tokens per chat message (+8 prompt overhead); target smooth streaming (>= 13.3 tok/s -> <= 75 ms/tok)
+    const TOKENS_PER_MSG = 18;
+    const TARGET_SMOOTH_MS = 75;
+    const FALLBACK_MS = 115;
+
+    let recommendedCap = 1;
+    for (let k = 12; k >= 1; k--) {
+      const tEst = Math.min(200, k * TOKENS_PER_MSG + 8);
+      if (estimateMs(tEst) <= TARGET_SMOOTH_MS) {
+        recommendedCap = k;
+        break;
+      }
+    }
+    if (recommendedCap === 1 && estimateMs(2 * TOKENS_PER_MSG + 8) <= FALLBACK_MS) {
+      for (let k = 6; k >= 2; k--) {
+        if (estimateMs(k * TOKENS_PER_MSG + 8) <= FALLBACK_MS) {
+          recommendedCap = k;
+          break;
+        }
+      }
+    }
+
+    const estMs = estimateMs(Math.min(200, recommendedCap * TOKENS_PER_MSG + 8));
+    const estTokS = estMs > 0 ? 1000 / estMs : 0;
+    return {
+      recommendedCap,
+      estimatedMs: Number(estMs.toFixed(1)),
+      estimatedTokS: Number(estTokS.toFixed(1)),
+      points,
+    };
+  }
+
+  /** Stream a multi-turn reply token-by-token with optional last-K message memory cap. */
   async generateReply(userText, options = {}, callbacks = {}) {
     const {
       maxNewTokens = 48,
@@ -741,6 +820,8 @@ export class IsoLMWebEngine {
       repetitionPenalty = 1.15,
       oovBoost = 0.0,
       autoAdapt = true,
+      capMemory = true,
+      memoryCap = 6,
       signal = null,
     } = options;
     const { onAdapted = () => {}, onToken = () => {} } = callbacks;
@@ -756,20 +837,38 @@ export class IsoLMWebEngine {
     const asstId = this.getSpecialId(ASST_TOK);
     const eotId = this.getSpecialId(EOT_TOK);
 
-    const curPrefix = [userId, ...rawToks.map((t) => (this.stoi.has(t) ? this.stoi.get(t) : 0)), asstId];
-    const ctxLimit = Math.min(this.maxSeqLen - 16, 176);
-    const histBudget = Math.max(0, ctxLimit - curPrefix.length);
+    const userMsgIds = [userId, ...rawToks.map((t) => (this.stoi.has(t) ? this.stoi.get(t) : 0))];
+    const curUserMsg = { role: "user", ids: userMsgIds };
+
+    // Apply last-K messages cap (including the current user message) when enabled
+    const candidateMsgs = this.messages.concat([curUserMsg]);
+    const cappedMsgs = capMemory
+      ? candidateMsgs.slice(-Math.max(1, Math.floor(memoryCap)))
+      : candidateMsgs;
+
+    // Pack selected messages from newest to oldest within safe backbone context budget
+    const ctxLimit = Math.min(this.maxSeqLen - 16, 256);
+    const curLen = userMsgIds.length + 1; // +1 for trailing <ASSISTANT>
+    const trimmedCur = curLen > ctxLimit
+      ? [userId, ...userMsgIds.slice(-(ctxLimit - 2))]
+      : userMsgIds;
 
     let histIds = [];
-    for (let i = this.turns.length - 1; i >= 0; i--) {
-      if (this.turns[i].length + histIds.length <= histBudget) {
-        histIds = this.turns[i].concat(histIds);
+    let messagesSent = 1; // current user message
+    const histBudget = Math.max(0, ctxLimit - (trimmedCur.length + 1));
+
+    for (let i = cappedMsgs.length - 2; i >= 0; i--) {
+      const mIds = cappedMsgs[i].ids;
+      if (mIds.length + histIds.length <= histBudget) {
+        histIds = mIds.concat(histIds);
+        messagesSent++;
       } else {
         break;
       }
     }
 
-    const seq = histIds.concat(curPrefix);
+    const seq = histIds.concat(trimmedCur, [asstId]);
+    const contextTokens = seq.length;
     const generatedIds = [];
     const t0 = performance.now();
 
@@ -808,13 +907,17 @@ export class IsoLMWebEngine {
       await new Promise((r) => setTimeout(r, 0));
     }
 
-    this.turns.push(curPrefix.concat(generatedIds, [eotId]));
+    this.messages.push(curUserMsg);
+    this.messages.push({ role: "assistant", ids: [asstId, ...generatedIds, eotId] });
     const finalText = detokenizeWords(generatedIds.map((id) => this.vocab[id])).trim();
     return {
       text: finalText || "(empty reply)",
       tokensGenerated: generatedIds.length,
       elapsedMs: performance.now() - t0,
       adapted,
+      messagesSent,
+      totalMessages: this.messages.length,
+      contextTokens,
     };
   }
 
