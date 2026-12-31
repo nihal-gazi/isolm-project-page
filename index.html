@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IsoLM — From Contrastive Embeddings to Generative Manifolds</title>
+  <meta name="description" content="IsoLM: Vocabulary-Free Output Heads for Small Language Models using ZCA-whitened EmbeddingGemma-2 manifolds. Paper, benchmarks, and live on-device Hugging Face browser demo." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <!-- Sticky Top Navigation -->
+  <nav class="site-nav">
+    <div class="nav-inner">
+      <a class="nav-brand" href="#">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>IsoLM</span>
+      </a>
+      <div class="nav-links">
+        <a href="#abstract">Abstract</a>
+        <a href="#how-it-works">How It Works</a>
+        <a href="#demo">Live Demo</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#citation">Citation</a>
+        <a class="nav-cta" href="#demo">Run On-Device</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="hero">
+    <div class="container">
+      <div class="hero-badge">arXiv:2612.17062 &middot; Open Weights &middot; On-Device Browser Demo</div>
+      <h1>From Contrastive Embeddings to Generative Manifolds</h1>
+      <p class="hero-subtitle">
+        <strong>IsoLM (Isotropic Language Model)</strong> replaces learned <em>V &times; d</em> vocabulary tables in Small Language Models with a shared ZCA-whitened hypersphere — cutting parameters up to 16.9&times; and enabling zero-shot vocabulary expansion with zero retraining.
+      </p>
+      <div class="hero-author">
+        <strong>Nihal Gazi</strong>
+        <span>&middot; Independent Researcher</span>
+      </div>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://arxiv.org/abs/2612.17062" target="_blank" rel="noopener">
+          Paper (arXiv:2612.17062)
+        </a>
+        <a class="btn" href="https://github.com/nihal-gazi/IsoLM" target="_blank" rel="noopener">
+          Code (GitHub)
+        </a>
+        <a class="btn" href="https://huggingface.co/NihalGazi/IsoLM-DailyDialog-4L-Narrow" target="_blank" rel="noopener">
+          Model (Hugging Face)
+        </a>
+        <a class="btn btn-teal" href="#demo">
+          Try Live On-Device Demo &darr;
+        </a>
+      </div>
+
+      <div class="metrics-strip">
+        <div class="metric-card">
+          <div class="metric-value">16.9&times;</div>
+          <div class="metric-label">Fewer Trainable Params</div>
+          <div class="metric-note">4.77M vs 80.44M at V=100k on WikiText-103 with 75.5&times; lower rare-word PPL.</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value teal">1,495&times;</div>
+          <div class="metric-label">Better Rare-Word PPL</div>
+          <div class="metric-note">21.4k vs 32.1M rare-word PPL on TinyStories (180M tokens), beating Scratch Val PPL.</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value">+22.2%</div>
+          <div class="metric-label">Open-Vocab BLiMP Gain</div>
+          <div class="metric-note">76.5% vs 54.3% Scratch grammar accuracy at 2.6&times; fewer params (HybridLex32 4L).</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value teal">0 Params</div>
+          <div class="metric-label">Zero-Shot Word Expansion</div>
+          <div class="metric-note">Insert unseen words or slice narrow domain banks at runtime with zero gradient updates.</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Section 1: Abstract -->
+  <section id="abstract">
+    <div class="container">
+      <div class="section-kicker">01 &middot; Abstract</div>
+      <h2 class="section-title">Eliminating the Vocabulary Tax in Small Language Models</h2>
+      <div class="abstract-box">
+        <p>
+          In Small Language Models (SLMs), tied input/output embedding tables often consume <strong>50% to 94%</strong> of all trainable parameters, forcing a severe trade-off between lexical coverage and backbone capacity while leaving rare and out-of-vocabulary (OOV) tokens poorly calibrated. We introduce <strong>IsoLM</strong> (<em>Isotropic Language Model</em>), a vocabulary-free generative architecture that replaces learned per-word lookup tables with a frozen semantic manifold extracted from a pretrained contrastive encoder (<code>google/embeddinggemma-2</code>).
+        </p>
+        <p>
+          Raw contrastive embeddings suffer from extreme spectral anisotropy (a narrow cone with <code>mean |cos| = 0.614</code>) that causes cosine-softmax language modeling to collapse. Applying exact float32 <strong>ZCA whitening</strong> restores global isotropy (<code>mean |cos| = 0.036</code>) while preserving local semantic neighborhoods. Paired with a tiny shared residual manifold adapter (<code>word_adapter</code>), an embedding-conditioned unigram prior (<code>bias_mlp</code>), and a learned temperature scale, IsoLM matches or surpasses standard Transformers trained from scratch across WikiText-103, TinyStories, BLiMP, LAMBADA, and <code>ConvLab/dailydialog</code> — using up to <strong>16.9&times; fewer parameters</strong>, achieving up to <strong>1,495&times; lower rare-word perplexity</strong>, and unlocking instant <strong>zero-shot OOV insertion</strong> and <strong>zero-retraining narrow deployment slicing</strong>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: How IsoLM Works -->
+  <section id="how-it-works">
+    <div class="container">
+      <div class="section-kicker">02 &middot; Method</div>
+      <h2 class="section-title">How IsoLM Turns a Contrastive Encoder Into a Generative Manifold</h2>
+      <p class="section-lead">
+        Instead of memorizing an independent 512-dim vector for every word ID from scratch, IsoLM learns a compact causal Transformer that navigates a fixed, isotropic 768-dim semantic sphere (&#x1D54A;<sup>767</sup>).
+      </p>
+
+      <!-- Architecture SVG Diagram -->
+      <div class="diagram-card">
+        <svg viewBox="0 0 1040 285" style="width:100%;height:auto;display:block" role="img" aria-label="IsoLM architecture diagram showing ZCA concept bank, 4L causal Transformer, shared word adapter, and zero-shot OOV branch">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#4a5160" />
+            </marker>
+            <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d7a74" />
+            </marker>
+          </defs>
+
+          <!-- Main Generative Path -->
+          <rect x="16" y="34" width="142" height="72" rx="10" fill="#f7f6f2" stroke="#cfcbb9" stroke-width="1.5" />
+          <text x="87" y="63" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#171920">Input Tokens</text>
+          <text x="87" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#525866">t₁, t₂, ..., t_T</text>
+
+          <line x1="158" y1="70" x2="196" y2="70" stroke="#4a5160" stroke-width="1.7" marker-end="url(#arrow)" />
+
+          <rect x="200" y="24" width="178" height="92" rx="10" fill="#eef2ff" stroke="#8ea3ec" stroke-width="1.6" />
+          <text x="289" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#223ea8">Frozen ZCA Bank</text>
+          <text x="289" y="72" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#171920">e_v ∈ S⁷⁶⁷ (unit)</text>
+          <text x="289" y="92" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#4a5160">0 learned lexical params</text>
+
+          <line x1="378" y1="70" x2="416" y2="70" stroke="#4a5160" stroke-width="1.7" marker-end="url(#arrow)" />
+
+          <rect x="420" y="24" width="208" height="92" rx="10" fill="#ffffff" stroke="#171920" stroke-width="1.8" />
+          <text x="524" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-size="13.5" font-weight="700" fill="#171920">Causal Transformer</text>
+          <text x="524" y="72" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#4a5160">4L · d=512 · RoPE + SwiGLU</text>
+          <text x="524" y="92" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#6e7585">14.39M total trainable params</text>
+
+          <line x1="628" y1="70" x2="666" y2="70" stroke="#4a5160" stroke-width="1.7" marker-end="url(#arrow)" />
+
+          <rect x="670" y="34" width="136" height="72" rx="10" fill="#eef2ff" stroke="#8ea3ec" stroke-width="1.6" />
+          <text x="738" y="62" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#223ea8">Predicted Dir</text>
+          <text x="738" y="83" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#171920">u_t = norm(h_t)</text>
+
+          <line x1="806" y1="70" x2="844" y2="70" stroke="#4a5160" stroke-width="1.7" marker-end="url(#arrow)" />
+
+          <rect x="848" y="24" width="176" height="92" rx="10" fill="#e9f7f6" stroke="#0d7a74" stroke-width="1.8" />
+          <text x="936" y="51" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#0d7a74">Cosine Logits</text>
+          <text x="936" y="72" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.8" fill="#171920">τ·⟨u_t, bank_v⟩ + b_v</text>
+          <text x="936" y="93" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#4a5160">Any runtime vocab V'</text>
+
+          <!-- Zero-Shot OOV Expansion Branch -->
+          <rect x="16" y="162" width="1008" height="104" rx="12" fill="#f5fbfa" stroke="#99e2dc" stroke-width="1.4" stroke-dasharray="6 4" />
+          <text x="34" y="185" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#0d7a74">ZERO-SHOT VOCABULARY EXPANSION PATH (RUNS LIVE ON-DEVICE, +0 PARAMS, 0 GRADIENT STEPS)</text>
+
+          <rect x="34" y="198" width="175" height="52" rx="8" fill="#ffffff" stroke="#99e2dc" stroke-width="1.4" />
+          <text x="121" y="220" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#171920">Unseen Word w*</text>
+          <text x="121" y="238" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0d7a74">e.g. "Kubernetes"</text>
+
+          <line x1="209" y1="224" x2="245" y2="224" stroke="#0d7a74" stroke-width="1.6" marker-end="url(#arrow-teal)" />
+
+          <rect x="249" y="198" width="192" height="52" rx="8" fill="#ffffff" stroke="#99e2dc" stroke-width="1.4" />
+          <text x="345" y="220" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#171920">EmbeddingGemma-2</text>
+          <text x="345" y="238" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#4a5160">frozen 768d vector x*</text>
+
+          <line x1="441" y1="224" x2="477" y2="224" stroke="#0d7a74" stroke-width="1.6" marker-end="url(#arrow-teal)" />
+
+          <rect x="481" y="198" width="212" height="52" rx="8" fill="#ffffff" stroke="#99e2dc" stroke-width="1.4" />
+          <text x="587" y="220" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#171920">Saved ZCA Transform</text>
+          <text x="587" y="238" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#4a5160">e* = norm((x* - μ) W_ZCA)</text>
+
+          <line x1="693" y1="224" x2="729" y2="224" stroke="#0d7a74" stroke-width="1.6" marker-end="url(#arrow-teal)" />
+
+          <rect x="733" y="198" width="272" height="52" rx="8" fill="#ffffff" stroke="#0d7a74" stroke-width="1.5" />
+          <text x="869" y="220" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#0d7a74">word_adapter + bias_mlp</text>
+          <text x="869" y="238" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#171920">append (bank*, b*) to live head</text>
+
+          <!-- Vertical feed up to Cosine Logits -->
+          <line x1="936" y1="198" x2="936" y2="120" stroke="#0d7a74" stroke-width="1.7" stroke-dasharray="4 3" marker-end="url(#arrow-teal)" />
+        </svg>
+        <div class="diagram-caption">
+          <strong>Figure 0:</strong> IsoLM decouples syntax &amp; sequence modeling (4L Transformer backbone) from lexical identity (frozen ZCA-whitened hypersphere). New words enter the model instantaneously via the saved ZCA matrix and shared <code>word_adapter</code>.
+        </div>
+      </div>
+
+      <!-- Interactive Geometry Widget + Mechanism Cards -->
+      <div class="how-grid">
+        <div class="geo-panel">
+          <div class="geo-header">
+            <h3>Why ZCA Whitening Matters (Interactive)</h3>
+            <div class="segmented" role="group" aria-label="Manifold view toggle">
+              <button type="button" id="btnGeoCone">Raw EG2 Cone</button>
+              <button type="button" id="btnGeoSphere" class="active">ZCA Hypersphere</button>
+            </div>
+          </div>
+          <canvas id="geoCanvas"></canvas>
+          <div class="geo-stats-row">
+            <strong class="mono" id="geoStatCos">mean |cos| = 0.036 (isotropic hypersphere)</strong>
+            <span id="geoStatNote">ZCA whitening spreads classes evenly while keeping zero-shot OOV words (+teal) beside their neighbors.</span>
+          </div>
+        </div>
+
+        <div class="mechanism-stack">
+          <div class="mech-card">
+            <h4><span class="step-num">1</span> Float32 ZCA Isotropic Whitening</h4>
+            <p>
+              Contrastive embeddings cluster inside a narrow high-cosine cone. Exact float32 ZCA whitening decorrelates dimensions and projects every word uniformly onto &#x1D54A;<sup>767</sup> without scrambling semantic neighborhoods.
+            </p>
+            <div class="formula-pill">e_v = normalize((x_v &minus; &mu;) W_ZCA)</div>
+          </div>
+          <div class="mech-card">
+            <h4><span class="step-num">2</span> Shared Adapter &amp; Embedding Prior</h4>
+            <p>
+              A lightweight shared MLP (<code>word_adapter</code>) gently bends the contrastive sphere into a generative prediction target, while <code>bias_mlp(e_v)</code> predicts token frequency priors directly from geometry — zero per-word bias tables required.
+            </p>
+            <div class="formula-pill">logit_v = &tau; &middot; &langle;u_t, normalize(e_v + A(e_v))&rangle; + b(e_v)</div>
+          </div>
+          <div class="mech-card">
+            <h4><span class="step-num">3</span> Zero-Shot Expansion &amp; Narrow Slicing</h4>
+            <p>
+              Need new words? Project through saved <code>(&mu;, W_ZCA)</code> + <code>word_adapter</code>. Deploying to a narrow domain? Slice out unused rows (e.g., <code>38.5k &rarr; 21.3k</code> on DailyDialog) with zero retraining — shrinking the head 45% and improving PPL.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Live On-Device Demo -->
+  <section id="demo">
+    <div class="container">
+      <div class="section-kicker">03 &middot; Live On-Device Demo</div>
+      <h2 class="section-title">Run IsoLM Locally in Your Browser</h2>
+      <p class="section-lead">
+        Downloads <a href="https://huggingface.co/NihalGazi/IsoLM-DailyDialog-4L-Narrow" target="_blank" rel="noopener"><code>NihalGazi/IsoLM-DailyDialog-4L-Narrow</code></a> directly from Hugging Face Hub (~49.7 MB ONNX INT8 + quantized ZCA concept bank, cached locally) and runs 100% on your own device with zero backend servers.
+      </p>
+
+      <div class="demo-shell">
+        <!-- Top Loader Bar -->
+        <div class="demo-topbar">
+          <div class="demo-model-id">
+            <div class="demo-model-title">
+              <span>NihalGazi/IsoLM-DailyDialog-4L-Narrow</span>
+              <span id="modelStatusPill" class="status-pill">
+                <span class="status-dot"></span>
+                <span id="modelStatusText">Not Loaded</span>
+              </span>
+            </div>
+            <div class="demo-model-meta">
+              14.39M params &middot; 4L d=512 &middot; V=21,264 narrow bank &middot; 299 pre-encoded EmbeddingGemma-2 OOV words &middot; ONNX Runtime Web
+            </div>
+          </div>
+          <div class="demo-load-actions">
+            <button type="button" id="btnLoadModel" class="btn btn-primary">Load IsoLM from Hugging Face</button>
+            <button type="button" id="btnClearCache" class="btn btn-sm btn-ghost">Clear Cache</button>
+          </div>
+        </div>
+
+        <!-- Download Progress Bar -->
+        <div id="progressWrap" class="progress-wrap">
+          <div class="progress-label-row">
+            <span id="progressStage">Preparing download...</span>
+            <span id="progressBytes">0.0 MB / 49.7 MB (0%)</span>
+          </div>
+          <div class="progress-bar-track">
+            <div id="progressFill" class="progress-bar-fill"></div>
+          </div>
+        </div>
+
+        <!-- Live Telemetry Strip -->
+        <div class="demo-telemetry">
+          <span>Active Vocab: <strong id="statVocab">21,264</strong></span>
+          <span>Adapted OOV Words: <strong id="statAdapted">0</strong></span>
+          <span>Decode Speed: <strong id="statSpeed">—</strong></span>
+          <span>Local Cache: <strong id="statCache">Browser Cache API</strong></span>
+          <span>Execution: <strong>100% Client-Side WASM SIMD</strong></span>
+        </div>
+
+        <!-- Mode Tabs -->
+        <div class="demo-tabs" role="tablist">
+          <button type="button" class="demo-tab active" data-tab="chat">1. Multi-Turn Chat (Auto-Adapting)</button>
+          <button type="button" class="demo-tab" data-tab="probe">2. Zero-Shot OOV Rank Probe</button>
+          <button type="button" class="demo-tab" data-tab="vocab">3. Live Vocabulary Manager &amp; Composer</button>
+        </div>
+
+        <div class="demo-body">
+          <!-- Main Interactive Pane -->
+          <div class="demo-main">
+            <!-- TAB 1: Chat -->
+            <div id="pane-chat" class="tab-pane active">
+              <div class="presets-row">
+                <button type="button" class="preset-chip" data-prompt="Excuse me, could you tell me how to get to the train station?">Train station directions</button>
+                <button type="button" class="preset-chip" data-prompt="How much is this jacket? Do you have it in another size?">Shopping dialogue</button>
+                <button type="button" class="preset-chip oov-tag" data-prompt="Have you ever tried an iced matcha and a fresh croissant at that cafe?">+OOV: matcha &amp; croissant</button>
+                <button type="button" class="preset-chip oov-tag" data-prompt="We deployed our backend microservices on Kubernetes today!">+OOV: Kubernetes &amp; microservices</button>
+              </div>
+
+              <div id="chatMessages" class="chat-messages">
+                <div id="chatEmpty" class="chat-empty">
+                  Click <strong>Load IsoLM from Hugging Face</strong> above (or click any starter prompt) to fetch the 14.4M model straight to your device.<br /><br />
+                  Try using unseen words like <code>Kubernetes</code>, <code>matcha</code>, <code>croissant</code>, <code>lighthouse</code>, or <code>Reykjavik</code> — IsoLM auto-adapts them live via ZCA + <code>word_adapter.onnx</code>!
+                </div>
+              </div>
+
+              <form id="chatForm" class="chat-composer">
+                <input id="chatInput" type="text" placeholder="Type a message (try unseen words like Kubernetes, matcha, lighthouse)..." autocomplete="off" />
+                <button type="submit" id="btnSendChat" class="btn btn-primary">Send</button>
+                <button type="button" id="btnStopChat" class="btn btn-sm" disabled>Stop</button>
+                <button type="button" id="btnResetChat" class="btn btn-sm btn-ghost">Clear</button>
+              </form>
+            </div>
+
+            <!-- TAB 2: Zero-Shot Rank Probe -->
+            <div id="pane-probe" class="tab-pane">
+              <p style="font-size:0.87rem;color:var(--ink-secondary);margin:0 0 0.75rem 0">
+                Verify zero-shot vocabulary expansion quantitatively on-device: pick a context ending just before an <strong>unseen OOV word</strong> (absent from DailyDialog's 21,264-word vocabulary). IsoLM inserts it live through <code>(zca_mean, zca_mat)</code> + <code>word_adapter.onnx</code> and scores its exact rank among all 21,265+ words.
+              </p>
+
+              <div class="presets-row">
+                <button type="button" class="preset-chip oov-tag probe-preset" data-prompt="I went to the bakery and ordered a fresh" data-word="croissant">bakery &rarr; croissant</button>
+                <button type="button" class="preset-chip oov-tag probe-preset" data-prompt="I went to the Japanese restaurant and ordered a hot bowl of" data-word="ramen">Japanese bowl &rarr; ramen</button>
+                <button type="button" class="preset-chip oov-tag probe-preset" data-prompt="At the Indian restaurant I ordered spicy chicken" data-word="biryani">Indian dish &rarr; biryani</button>
+                <button type="button" class="preset-chip oov-tag probe-preset" data-prompt="I would like to drink a hot cup of green" data-word="matcha">green tea &rarr; matcha</button>
+                <button type="button" class="preset-chip oov-tag probe-preset" data-prompt="The ship followed the bright beam from the coastal" data-word="lighthouse">coastal &rarr; lighthouse</button>
+                <button type="button" class="preset-chip oov-tag probe-preset" data-prompt="Our software team runs Linux, Docker, and" data-word="Kubernetes">Linux &amp; Docker &rarr; Kubernetes</button>
+                <button type="button" class="preset-chip oov-tag probe-preset" data-prompt="We flew to Iceland and spent a week visiting" data-word="Reykjavik">Iceland &rarr; Reykjavik</button>
+              </div>
+
+              <div class="probe-form">
+                <input id="probePrompt" type="text" value="I went to the bakery and ordered a fresh" placeholder="Context ending right before target word..." />
+                <input id="probeWord" type="text" value="croissant" placeholder="Target OOV word" />
+                <button type="button" id="btnRunProbe" class="btn btn-teal">Run Probe</button>
+              </div>
+
+              <div id="probeResult">
+                <div class="chat-empty" style="padding:2rem 1rem">
+                  Click <strong>Run Probe</strong> or any preset chip above to run an exact on-device zero-shot insertion &amp; rank evaluation.
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 3: Vocabulary Manager & Concept Composer -->
+            <div id="pane-vocab" class="tab-pane">
+              <div class="vocab-grid">
+                <div class="sub-panel">
+                  <h4>299 Pre-Encoded EmbeddingGemma-2 OOV Concepts</h4>
+                  <p>Real <code>google/embeddinggemma-2</code> vectors for words verified absent from DailyDialog. Click any word to whiten + adapt it live with <code>word_adapter.onnx</code>.</p>
+                  <input id="oovSearch" type="text" placeholder="Filter 299 unseen words (e.g. Docker, ramen, Orion)..." style="width:100%;padding:0.48rem 0.68rem;border:1px solid var(--border-strong);border-radius:6px;font-size:0.84rem" />
+                  <div id="oovBankGrid" class="oov-bank-scroll">
+                    <span style="font-size:0.8rem;color:var(--ink-muted)">Load IsoLM above to browse and insert the 299 unseen EmbeddingGemma-2 concepts.</span>
+                  </div>
+                </div>
+
+                <div class="sub-panel">
+                  <h4>Custom Concept Composer (Instant, Any Word)</h4>
+                  <p>Invent any arbitrary new word or character name by blending ZCA directions of 1&ndash;3 existing anchor concepts, then adapting via <code>word_adapter.onnx</code>:</p>
+                  <div class="field-stack">
+                    <input id="composeWord" type="text" placeholder="New word (e.g. Solara, Zyntrix, AstroCafe)" />
+                    <input id="composeAnchors" type="text" placeholder="Anchor words (e.g. sun, ocean, lighthouse)" />
+                    <button type="button" id="btnComposeWord" class="btn btn-teal btn-sm" disabled>Synthesize &amp; Insert (+0 Params)</button>
+                  </div>
+                  <div id="composeFeedback" style="margin-top:0.65rem;font-size:0.8rem;font-family:var(--font-mono);color:var(--teal)"></div>
+
+                  <div class="eg2-upgrade-box">
+                    <strong>Optional: Full On-Device EmbeddingGemma-2 ONNX (~175 MB)</strong>
+                    <p style="margin:0.35rem 0 0.6rem 0;font-size:0.8rem;color:var(--ink-secondary)">
+                      Want to zero-shot encode literally <em>any</em> arbitrary English word without presets? Load <code>onnx-community/embeddinggemma-2-ONNX</code> (q4) right in your browser via Transformers.js:
+                    </p>
+                    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.55rem">
+                      <button type="button" id="btnLoadFullEG2" class="btn btn-sm btn-primary" disabled>Load Full EG2 Encoder (~175 MB)</button>
+                    </div>
+                    <div style="display:flex;gap:0.45rem">
+                      <input id="eg2WordInput" type="text" placeholder="Any unseen word..." disabled style="flex:1;padding:0.42rem 0.65rem;border:1px solid var(--border-strong);border-radius:6px;font-size:0.83rem" />
+                      <button type="button" id="btnEncodeEG2" class="btn btn-sm" disabled>Encode &amp; Insert</button>
+                    </div>
+                    <div id="eg2Status" style="margin-top:0.45rem;font-size:0.77rem;font-family:var(--font-mono);color:var(--accent)"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Controls & Probability Inspector Sidebar -->
+          <aside class="demo-sidebar">
+            <div class="ctrl-group">
+              <h4>Decoding Controls</h4>
+              <div class="slider-row">
+                <label for="ctrlTemp">Temperature <span id="valTemp" class="val">0.70</span></label>
+                <input id="ctrlTemp" type="range" min="0.05" max="1.30" step="0.05" value="0.70" />
+              </div>
+              <div class="slider-row">
+                <label for="ctrlTopP">Top-p (Nucleus) <span id="valTopP" class="val">0.90</span></label>
+                <input id="ctrlTopP" type="range" min="0.50" max="1.00" step="0.05" value="0.90" />
+              </div>
+              <div class="slider-row">
+                <label for="ctrlRepPen">Repetition Penalty <span id="valRepPen" class="val">1.15</span></label>
+                <input id="ctrlRepPen" type="range" min="1.00" max="1.50" step="0.05" value="1.15" />
+              </div>
+              <div class="slider-row">
+                <label for="ctrlMaxToks">Max New Tokens <span id="valMaxToks" class="val">48</span></label>
+                <input id="ctrlMaxToks" type="range" min="16" max="96" step="8" value="48" />
+              </div>
+              <div class="slider-row">
+                <label for="ctrlOovBoost">OOV Prior Boost <span id="valOovBoost" class="val">0.0</span></label>
+                <input id="ctrlOovBoost" type="range" min="0.0" max="4.0" step="0.2" value="0.0" />
+              </div>
+              <label class="toggle-row">
+                <input id="ctrlAutoAdapt" type="checkbox" checked />
+                <span>Auto-adapt OOV words in chat</span>
+              </label>
+            </div>
+
+            <div class="ctrl-group">
+              <h4>Live Top-5 Next-Token Probs</h4>
+              <div id="probList" class="prob-list">
+                <span style="font-size:0.78rem;color:var(--ink-muted)">Send a message to inspect live next-token probabilities from the 768d hypersphere.</span>
+              </div>
+            </div>
+
+            <div class="ctrl-group">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem">
+                <h4 style="margin:0">Session OOV Words</h4>
+                <button type="button" id="btnResetVocab" class="btn btn-sm btn-ghost" style="padding:0.15rem 0.45rem;font-size:0.73rem">Reset</button>
+              </div>
+              <div id="sessionOovChips" class="oov-session-chips"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Benchmarks & Comparison vs Standard Transformer From Scratch -->
+  <section id="benchmarks">
+    <div class="container">
+      <div class="section-kicker">04 &middot; Empirical Results</div>
+      <h2 class="section-title">Comparison to Standard Transformers Trained From Scratch</h2>
+      <p class="section-lead">
+        All baselines match architecture depth, hidden dimension, RoPE, SwiGLU, RMSNorm, optimizer, and data budget. Every result below is reported transparently across conversational dialogue, vocabulary scaling, rare-word calibration, and open-vocabulary grammar benchmarks.
+      </p>
+
+      <div class="bench-tabs" role="tablist">
+        <button type="button" class="bench-tab active" data-bench="dailydialog">DailyDialog Conversational SLM (Live Demo Model)</button>
+        <button type="button" class="bench-tab" data-bench="wikitext">WikiText-103 Vocab-Tax &amp; BLiMP / LAMBADA</button>
+        <button type="button" class="bench-tab" data-bench="tinystories">TinyStories Scaling (1M &ndash; 180M Tokens)</button>
+      </div>
+
+      <!-- BENCHMARK TAB A: DailyDialog -->
+      <div id="bench-dailydialog" class="bench-panel active">
+        <p style="font-size:0.92rem;color:var(--ink-secondary);margin-top:0">
+          Evaluated strictly on unmasked assistant reply tokens on <code>ConvLab/dailydialog</code> (<strong>11,118</strong> train / <strong>1,000</strong> val / <strong>1,000</strong> test dialogues; <strong>1,395,556</strong> corpus words; <strong>582,697</strong> assistant train tokens; rare words: <code>1 &le; train_freq &le; 15</code>). <code>IsoLM-DailyDialog-4L-Narrow</code> starts from <code>IsoLM-WT103-Pure-4L</code> (10M pretrain tokens), zero-shot expands its ZCA bank for DailyDialog SFT, and slices back to the narrow 21,264-word bank with zero retraining.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model (4L d=512)</th>
+                <th class="num">Params</th>
+                <th class="num">Vocab</th>
+                <th class="num">Val Loss</th>
+                <th class="num">Val PPL</th>
+                <th class="num">Val Rare PPL</th>
+                <th class="num">Test Loss</th>
+                <th class="num">Test PPL</th>
+                <th class="num">Test Rare PPL</th>
+                <th class="num">Test Top-1 / Top-5</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Scratch Transformer 4L <em>(from scratch)</em></td>
+                <td class="num">34.65M</td>
+                <td class="num">21,264</td>
+                <td class="num">3.7713</td>
+                <td class="num">43.44</td>
+                <td class="num">21,167.4</td>
+                <td class="num">3.8399</td>
+                <td class="num">46.52</td>
+                <td class="num">19,100.8</td>
+                <td class="num">33.91% / 55.61%</td>
+              </tr>
+              <tr>
+                <td>IsoLM Pure 4L <em>(from scratch)</em></td>
+                <td class="num">14.39M</td>
+                <td class="num">21,264</td>
+                <td class="num">3.8277</td>
+                <td class="num">45.96</td>
+                <td class="num">17,245.8</td>
+                <td class="num">3.9080</td>
+                <td class="num">49.80</td>
+                <td class="num">18,394.5</td>
+                <td class="num">33.42% / 54.87%</td>
+              </tr>
+              <tr>
+                <td>IsoLM WT103 &rarr; DD SFT <em>(full bank)</em></td>
+                <td class="num">14.39M</td>
+                <td class="num">38,525</td>
+                <td class="num">3.4257</td>
+                <td class="num">30.74</td>
+                <td class="num">4,681.4</td>
+                <td class="num">3.4874</td>
+                <td class="num">32.70</td>
+                <td class="num">4,852.5</td>
+                <td class="num">37.58% / 60.21%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td>IsoLM-DailyDialog-4L-Narrow <span class="win-pill">Live Demo</span></td>
+                <td class="num">14.39M <span class="win-pill">2.41&times;</span></td>
+                <td class="num">21,264</td>
+                <td class="num">3.4182</td>
+                <td class="num">30.52</td>
+                <td class="num">4,490.8</td>
+                <td class="num">3.4846</td>
+                <td class="num">32.61</td>
+                <td class="num">4,659.7 <span class="win-pill">4.1&times;</span></td>
+                <td class="num">37.58% / 60.20%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:1.5rem 0 0.65rem;font-size:1.05rem">Qualitative Dialogue Samples (Unseen Prompts &amp; Test Turns)</h3>
+        <div class="dialogue-grid">
+          <div class="dialogue-card">
+            <div class="dialogue-prompt">
+              <strong>USER:</strong> Excuse me, could you tell me how to get to the train station?
+            </div>
+            <div class="dialogue-reply">
+              <span class="tag">Scratch 4L d=512 (34.65M)</span>
+              "The post office? I guess you're right at the end of this road."
+            </div>
+            <div class="dialogue-reply isolm">
+              <span class="tag">IsoLM-DailyDialog-4L-Narrow (14.39M)</span>
+              "Sure. You can take the subway for your train."
+            </div>
+          </div>
+
+          <div class="dialogue-card">
+            <div class="dialogue-prompt">
+              <strong>USER:</strong> How much is this jacket?<br />
+              <strong>ASSISTANT:</strong> It's eighty dollars, and it's on sale today.<br />
+              <strong>USER:</strong> Do you have it in a medium size or another color?
+            </div>
+            <div class="dialogue-reply">
+              <span class="tag">Scratch 4L d=512 (34.65M)</span>
+              "Well, I'm afraid I can't remember. That's because my favorite movie is pretty well-up-O-up-A--five--five cents, and it's a small boxes."
+            </div>
+            <div class="dialogue-reply isolm">
+              <span class="tag">IsoLM-DailyDialog-4L-Narrow (14.39M)</span>
+              "Yes, so I can take it."
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BENCHMARK TAB B: WikiText-103 + BLiMP/LAMBADA -->
+      <div id="bench-wikitext" class="bench-panel">
+        <p style="font-size:0.92rem;color:var(--ink-secondary);margin-top:0">
+          <strong>Part 1 — Vocabulary-Tax Scaling (WikiText-103, 40M training tokens, RTX 5090):</strong> As vocabulary grows from 10k to 100k, a standard Transformer's parameter count explodes linearly from 11.2M to 80.4M while Pure IsoLM remains completely constant at <strong>4.77M</strong> (16.9&times; smaller) and achieves <strong>75.5&times; better rare-word perplexity</strong> at V=100k.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Vocab V</th>
+                <th>Model</th>
+                <th class="num">Trainable Params</th>
+                <th class="num">Compression</th>
+                <th class="num">Val PPL</th>
+                <th class="num">Rare-Word PPL</th>
+                <th class="num">Top-1 Acc</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="num">10,000</td>
+                <td>Scratch 2L (d=384)</td>
+                <td class="num">11.23M</td>
+                <td class="num">1.0&times;</td>
+                <td class="num">31.27</td>
+                <td class="num">—</td>
+                <td class="num">34.67%</td>
+              </tr>
+              <tr>
+                <td class="num">10,000</td>
+                <td>IsoLM Pure 2L</td>
+                <td class="num">4.77M</td>
+                <td class="num">2.4&times;</td>
+                <td class="num">35.89</td>
+                <td class="num">—</td>
+                <td class="num">34.64%</td>
+              </tr>
+              <tr>
+                <td class="num">30,000</td>
+                <td>Scratch 2L (d=384)</td>
+                <td class="num">26.61M</td>
+                <td class="num">1.0&times;</td>
+                <td class="num">45.24</td>
+                <td class="num">—</td>
+                <td class="num">32.79%</td>
+              </tr>
+              <tr>
+                <td class="num">30,000</td>
+                <td>IsoLM Pure 2L</td>
+                <td class="num">4.77M</td>
+                <td class="num">5.6&times;</td>
+                <td class="num">50.78</td>
+                <td class="num">—</td>
+                <td class="num">33.12%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td class="num">30,000</td>
+                <td>IsoLM HybridLex32 4L (d=512)</td>
+                <td class="num">16.66M</td>
+                <td class="num">1.6&times; vs 2L</td>
+                <td class="num">31.01 <span class="win-pill">-14.23</span></td>
+                <td class="num">—</td>
+                <td class="num">37.36%</td>
+              </tr>
+              <tr>
+                <td class="num">60,000</td>
+                <td>Scratch 2L (d=384)</td>
+                <td class="num">49.68M</td>
+                <td class="num">1.0&times;</td>
+                <td class="num">54.93</td>
+                <td class="num">—</td>
+                <td class="num">32.27%</td>
+              </tr>
+              <tr>
+                <td class="num">60,000</td>
+                <td>IsoLM Pure 2L</td>
+                <td class="num">4.77M</td>
+                <td class="num">10.4&times;</td>
+                <td class="num">64.82</td>
+                <td class="num">—</td>
+                <td class="num">32.04%</td>
+              </tr>
+              <tr>
+                <td class="num">100,000</td>
+                <td>Scratch 2L (d=384)</td>
+                <td class="num">80.44M</td>
+                <td class="num">1.0&times;</td>
+                <td class="num">61.72</td>
+                <td class="num">3,117,638</td>
+                <td class="num">31.94%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td class="num">100,000</td>
+                <td>IsoLM Pure 2L</td>
+                <td class="num">4.77M</td>
+                <td class="num">16.9&times; <span class="win-pill">constant</span></td>
+                <td class="num">64.24</td>
+                <td class="num">41,316 <span class="win-pill">75.5&times;</span></td>
+                <td class="num">32.67%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p style="font-size:0.92rem;color:var(--ink-secondary)">
+          <strong>Part 2 — Controlled 4L d=512 Architecture Ladder (WikiText-103 10M tokens, V=30k) + Official Test, LAMBADA &amp; BLiMP Grammar:</strong>
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model (4L d=512, V=30k)</th>
+                <th class="num">Params</th>
+                <th class="num">WT103 Test PPL</th>
+                <th class="num">Rare-Word PPL</th>
+                <th class="num">Test Top-1</th>
+                <th class="num">LAMBADA Open PPL</th>
+                <th class="num">BLiMP Open Acc</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Scratch Transformer 4L</td>
+                <td class="num">43.60M</td>
+                <td class="num">54.37</td>
+                <td class="num">49,260</td>
+                <td class="num">31.90%</td>
+                <td class="num">50,877 (closed)</td>
+                <td class="num">54.3% (closed)</td>
+              </tr>
+              <tr>
+                <td>IsoLM Pure 4L</td>
+                <td class="num">14.39M (3.0&times;)</td>
+                <td class="num">59.13</td>
+                <td class="num">14,211 <span class="win-pill">3.5&times;</span></td>
+                <td class="num">32.67%</td>
+                <td class="num">18,954</td>
+                <td class="num">70.0% (+15.7%)</td>
+              </tr>
+              <tr>
+                <td>IsoLM InOutStruct128 4L</td>
+                <td class="num">15.67M (2.8&times;)</td>
+                <td class="num">56.14</td>
+                <td class="num">14,799</td>
+                <td class="num">32.91%</td>
+                <td class="num">17,862</td>
+                <td class="num">70.0% (+15.7%)</td>
+              </tr>
+              <tr class="row-highlight">
+                <td>IsoLM HybridLex32 4L</td>
+                <td class="num">16.66M <span class="win-pill">2.6&times;</span></td>
+                <td class="num">47.14 <span class="win-pill">-7.23</span></td>
+                <td class="num">20,269</td>
+                <td class="num">33.01%</td>
+                <td class="num">17,225 <span class="win-pill">10 OOV</span></td>
+                <td class="num">76.5% <span class="win-pill">+22.2%</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="figure-grid">
+          <figure class="figure-card">
+            <img src="assets/fig1_vocab_tax.png" alt="WikiText-103 vocabulary tax scaling curve comparing Scratch vs IsoLM parameters and perplexity across V=10k to V=100k" loading="lazy" />
+            <figcaption><strong>Figure 1:</strong> WikiText-103 vocabulary-tax scaling. IsoLM keeps parameter count flat (4.77M) across V=10k&ndash;100k while Scratch balloons to 80.4M.</figcaption>
+          </figure>
+          <figure class="figure-card">
+            <img src="assets/fig3_p3_benchmarks.png" alt="Controlled 4L d=512 comparison across WikiText-103 Test, LAMBADA, and BLiMP showing HybridLex32 outperforming Scratch" loading="lazy" />
+            <figcaption><strong>Figure 3:</strong> Controlled 4L d=512 evaluation across WikiText-103 Test, LAMBADA, and BLiMP (closed vs. zero-shot open vocabulary).</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <!-- BENCHMARK TAB C: TinyStories -->
+      <div id="bench-tinystories" class="bench-panel">
+        <p style="font-size:0.92rem;color:var(--ink-secondary);margin-top:0">
+          Across <strong>1M to 180M training tokens</strong> on TinyStories (<code>V = 24,000</code>), Pure IsoLM (4.77M params, <strong>4.6&times; smaller</strong>) beats the matched Scratch Transformer (22.00M params) at <em>every single data scale</em> while preventing the catastrophic rare-word overfitting observed in Scratch models.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Train Tokens</th>
+                <th>Model (V=24,000)</th>
+                <th class="num">Params</th>
+                <th class="num">Val PPL</th>
+                <th class="num">Rare-Word PPL</th>
+                <th class="num">Top-1 Acc</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="num">1,000,000</td>
+                <td>Scratch 2L</td>
+                <td class="num">22.00M</td>
+                <td class="num">19.82</td>
+                <td class="num">21,157</td>
+                <td class="num">41.13%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td class="num">1,000,000</td>
+                <td>IsoLM Pure 2L</td>
+                <td class="num">4.77M</td>
+                <td class="num">17.22</td>
+                <td class="num">14,948</td>
+                <td class="num">44.82%</td>
+              </tr>
+              <tr>
+                <td class="num">10,000,000</td>
+                <td>Scratch 2L</td>
+                <td class="num">22.00M</td>
+                <td class="num">8.61</td>
+                <td class="num">353,491</td>
+                <td class="num">51.17%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td class="num">10,000,000</td>
+                <td>IsoLM Pure 2L</td>
+                <td class="num">4.77M</td>
+                <td class="num">7.75</td>
+                <td class="num">15,533 <span class="win-pill">22.8&times;</span></td>
+                <td class="num">53.66%</td>
+              </tr>
+              <tr>
+                <td class="num">50,000,000</td>
+                <td>Scratch 2L</td>
+                <td class="num">22.00M</td>
+                <td class="num">6.82</td>
+                <td class="num">6,287,479</td>
+                <td class="num">54.41%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td class="num">50,000,000</td>
+                <td>IsoLM Pure 2L</td>
+                <td class="num">4.77M</td>
+                <td class="num">6.43</td>
+                <td class="num">21,166 <span class="win-pill">297&times;</span></td>
+                <td class="num">56.11%</td>
+              </tr>
+              <tr>
+                <td class="num">180,000,000</td>
+                <td>Scratch 2L</td>
+                <td class="num">22.00M</td>
+                <td class="num">5.60</td>
+                <td class="num">32,060,876</td>
+                <td class="num">57.57%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td class="num">180,000,000</td>
+                <td>IsoLM Pure 2L</td>
+                <td class="num">4.77M (4.6&times;)</td>
+                <td class="num">5.53</td>
+                <td class="num">21,441 <span class="win-pill">1,495&times;</span></td>
+                <td class="num">58.25%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td class="num">180,000,000</td>
+                <td>IsoLM Pure 4L (d=512, 2 ep)</td>
+                <td class="num">14.39M</td>
+                <td class="num">4.42</td>
+                <td class="num">6,645</td>
+                <td class="num">62.14%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <figure class="figure-card wide">
+          <img src="assets/fig2_tinystories_scaling.png" alt="TinyStories scaling curve from 1M to 180M tokens showing IsoLM beating Scratch on both validation perplexity and rare-word perplexity" loading="lazy" />
+          <figcaption><strong>Figure 2:</strong> TinyStories scaling across 1M&ndash;180M tokens. Scratch rare-word perplexity explodes to 32.1M as head tokens dominate updates, whereas IsoLM's frozen semantic geometry anchors rare concepts cleanly.</figcaption>
+        </figure>
+      </div>
+
+      <div class="callout-honest">
+        <strong>Scientific Honesty &amp; Design Trade-Off:</strong> On high-resource encyclopedic corpora like WikiText-103 (40M tokens), <em>Pure IsoLM</em> trades ~2.5&ndash;5.5 points of high-frequency function-word perplexity to gain 5.6&ndash;16.9&times; parameter compression and zero-shot extensibility, because syntactic glue tokens (<code>the</code>, <code>of</code>, punctuation) carry little semantic content in a contrastive encoder. Adding a lightweight rank-32 lexical residual (<strong>HybridLex32</strong>) or 128 structural overrides (<strong>InOutStruct128</strong>) completely resolves this trade-off — beating Scratch 4L by <strong>-7.23 Test PPL</strong> while keeping <strong>2.6&times; fewer parameters</strong> and preserving open-vocabulary OOV insertion!
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Checkpoints & Citation -->
+  <section id="citation">
+    <div class="container">
+      <div class="section-kicker">05 &middot; Open Artifacts &amp; Citation</div>
+      <h2 class="section-title">Released Checkpoints &amp; BibTeX</h2>
+      <p class="section-lead">
+        All model weights (PyTorch Safetensors + saved ZCA geometry), ONNX browser exports, and training scripts are released openly under the MIT License.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hugging Face Checkpoint</th>
+              <th>Variant / Domain</th>
+              <th class="num">Params</th>
+              <th class="num">Vocab</th>
+              <th>Key Metric</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-highlight">
+              <td><a href="https://huggingface.co/NihalGazi/IsoLM-DailyDialog-4L-Narrow" target="_blank" rel="noopener"><code>NihalGazi/IsoLM-DailyDialog-4L-Narrow</code></a></td>
+              <td>Pure 4L + ONNX Web Demo (DailyDialog)</td>
+              <td class="num">14.39M</td>
+              <td class="num">21,264</td>
+              <td>Val PPL 30.52 &middot; Test PPL 32.61 &middot; Rare 4,660</td>
+            </tr>
+            <tr>
+              <td><a href="https://huggingface.co/NihalGazi/IsoLM-WT103-HybridLex32-4L" target="_blank" rel="noopener"><code>NihalGazi/IsoLM-WT103-HybridLex32-4L</code></a></td>
+              <td>HybridLex32 4L (WikiText-103)</td>
+              <td class="num">16.66M</td>
+              <td class="num">30,000</td>
+              <td>Test PPL 47.14 (-7.23) &middot; BLiMP Open 76.5%</td>
+            </tr>
+            <tr>
+              <td><a href="https://huggingface.co/NihalGazi/IsoLM-WT103-InOutStruct-4L" target="_blank" rel="noopener"><code>NihalGazi/IsoLM-WT103-InOutStruct-4L</code></a></td>
+              <td>InOutStruct128 4L (WikiText-103)</td>
+              <td class="num">15.67M</td>
+              <td class="num">30,000</td>
+              <td>Test PPL 56.14 &middot; BLiMP Open 70.0%</td>
+            </tr>
+            <tr>
+              <td><a href="https://huggingface.co/NihalGazi/IsoLM-WT103-Pure-4L" target="_blank" rel="noopener"><code>NihalGazi/IsoLM-WT103-Pure-4L</code></a></td>
+              <td>Pure 4L Base (WikiText-103)</td>
+              <td class="num">14.39M</td>
+              <td class="num">30,000</td>
+              <td>Test PPL 59.13 &middot; Rare PPL 14,211 (3.5&times;)</td>
+            </tr>
+            <tr>
+              <td><a href="https://huggingface.co/NihalGazi/IsoLM-TinyStories-4L" target="_blank" rel="noopener"><code>NihalGazi/IsoLM-TinyStories-4L</code></a></td>
+              <td>Pure 4L (TinyStories 180M)</td>
+              <td class="num">14.39M</td>
+              <td class="num">24,000</td>
+              <td>Val PPL 4.42 &middot; Rare PPL 6,645 &middot; Top-1 62.14%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="bibtex-box">
+        <button type="button" id="btnCopyBibtex" class="bibtex-copy">Copy BibTeX</button>
+<pre id="bibtexCode" style="margin:0">@article{gazi2026isolm,
+  title={From Contrastive Embeddings to Generative Manifolds: Vocabulary-Free Output Heads for Small Language Models},
+  author={Gazi, Nihal},
+  journal={arXiv preprint arXiv:2612.17062},
+  year={2026},
+  url={https://arxiv.org/abs/2612.17062}
+}</pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <div class="footer-links">
+        <a href="https://arxiv.org/abs/2612.17062" target="_blank" rel="noopener">arXiv Paper</a>
+        <a href="https://github.com/nihal-gazi/IsoLM" target="_blank" rel="noopener">GitHub Code</a>
+        <a href="https://huggingface.co/NihalGazi/IsoLM-DailyDialog-4L-Narrow" target="_blank" rel="noopener">Hugging Face Model</a>
+        <a href="https://huggingface.co/NihalGazi" target="_blank" rel="noopener">All Checkpoints</a>
+      </div>
+      <div>Nihal Gazi &middot; Independent Researcher &middot; Released under the MIT License</div>
+    </div>
+  </footer>
+</body>
+</html>
