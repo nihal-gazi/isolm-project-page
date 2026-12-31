@@ -1,4 +1,4 @@
-import { IsoLMWebEngine } from "./isolm-engine.js";
+import { IsoLMWebEngine } from "./isolm-engine.js?v=4";
 
 const engine = new IsoLMWebEngine();
 const MEMORY_CAL_STORAGE_KEY = "isolm_mem_cal_v1";
