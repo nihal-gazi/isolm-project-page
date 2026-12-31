@@ -493,28 +493,66 @@ export class IsoLMWebEngine {
     return await this.insertFromZcaVector(newWord, blend, `Concept blend (${used.join(" + ")})`);
   }
 
-  /** Optional 1-click upgrade: load full EmbeddingGemma-2 ONNX (q4, ~175 MB) via transformers.js */
+  /** Optional 1-click upgrade: load full text-only EmbeddingGemma-2 ONNX (q4, ~175 MB) via Transformers.js v4 */
   async loadFullEG2Encoder(onProgress = () => {}) {
     if (this.eg2Ready) return;
-    onProgress("Importing @huggingface/transformers@3.7.2...");
-    const tfjs = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js");
+    onProgress("Importing @huggingface/transformers@4.4.0...");
+    const tfjs = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.4.0/dist/transformers.min.js");
     tfjs.env.allowLocalModels = false;
+    if (tfjs.env.backends?.onnx?.wasm) {
+      tfjs.env.backends.onnx.wasm.numThreads = 1;
+    }
+
     const repo = "onnx-community/embeddinggemma-2-ONNX";
+    onProgress("Loading EmbeddingGemma-2 config (text-only)...");
+    const config = await tfjs.AutoConfig.from_pretrained(repo);
+    config.vision_config = null;
+    config.audio_config = null;
 
     onProgress("Loading EmbeddingGemma-2 tokenizer...");
     this.eg2Tokenizer = await tfjs.AutoTokenizer.from_pretrained(repo);
 
-    onProgress("Downloading EmbeddingGemma-2 ONNX (q4, ~175 MB)...");
-    this.eg2Model = await tfjs.AutoModel.from_pretrained(repo, {
-      dtype: "q4",
-      progress_callback: (info) => {
-        if (info && typeof info.progress === "number") {
-          onProgress(`Downloading ${info.file || "EmbeddingGemma-2"}: ${info.progress.toFixed(0)}%`);
-        }
-      },
-    });
+    // Prefer WebGPU when available, cleanly fall back to WASM
+    let device = "wasm";
+    if (typeof navigator !== "undefined" && navigator.gpu) {
+      try {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (adapter) device = "webgpu";
+      } catch (_) {
+        device = "wasm";
+      }
+    }
+
+    const loadWithDevice = async (dev) => {
+      onProgress(`Downloading EmbeddingGemma-2 text encoder (q4, ~175 MB, ${dev})...`);
+      return await tfjs.AutoModel.from_pretrained(repo, {
+        config,
+        device: dev,
+        dtype: "q4",
+        progress_callback: (info) => {
+          if (info && typeof info.progress === "number") {
+            const fname = info.file ? info.file.split("/").pop() : "EmbeddingGemma-2";
+            onProgress(`Downloading ${fname}: ${info.progress.toFixed(0)}%`);
+          }
+        },
+      });
+    };
+
+    try {
+      this.eg2Model = await loadWithDevice(device);
+    } catch (firstErr) {
+      if (device !== "wasm") {
+        console.warn("WebGPU EG2 load failed, retrying with WASM:", firstErr);
+        device = "wasm";
+        this.eg2Model = await loadWithDevice("wasm");
+      } else {
+        throw firstErr;
+      }
+    }
+
+    this.eg2Device = device;
     this.eg2Ready = true;
-    onProgress("Full on-device EmbeddingGemma-2 encoder ready!");
+    onProgress(`Full on-device EmbeddingGemma-2 ready (${device})!`);
   }
 
   /** Encode any arbitrary unseen word using the full on-device EmbeddingGemma-2 ONNX encoder. */
@@ -526,7 +564,7 @@ export class IsoLMWebEngine {
       return { id: this.stoi.get(clean), word: clean, alreadyExisted: true };
     }
 
-    const inputs = await this.eg2Tokenizer(clean, { padding: true, truncation: true, max_length: 16 });
+    const inputs = await this.eg2Tokenizer([clean], { padding: true, truncation: true, max_length: 16 });
     const outputs = await this.eg2Model(inputs);
 
     let raw;
@@ -553,7 +591,7 @@ export class IsoLMWebEngine {
     }
     l2NormalizeInPlace(raw);
     const zcaVec = this.whitenAndNormalize(raw);
-    return await this.insertFromZcaVector(clean, zcaVec, "Live EmbeddingGemma-2 ONNX");
+    return await this.insertFromZcaVector(clean, zcaVec, `Live EmbeddingGemma-2 (${this.eg2Device || "wasm"})`);
   }
 
   /** Automatically adapt any unseen words in a user message via EG2 pack (or live EG2 if loaded). */

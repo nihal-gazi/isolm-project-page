@@ -761,7 +761,7 @@ els.btnLoadFullEG2.addEventListener("click", async () => {
     els.btnLoadFullEG2.textContent = "EmbeddingGemma-2 ONNX Loaded";
   } catch (err) {
     console.error(err);
-    els.eg2Status.textContent = `Failed to load full EG2 ONNX: ${err.message}`;
+    els.eg2Status.textContent = `Failed to load full EG2 ONNX: ${err?.message || String(err)}`;
     els.btnLoadFullEG2.disabled = false;
   }
 });
@@ -780,7 +780,7 @@ els.btnEncodeEG2.addEventListener("click", async () => {
       : `Encoded & inserted "${res.word}" live via EmbeddingGemma-2! Nearest neighbors: ${nbrs}`;
     els.eg2WordInput.value = "";
   } catch (err) {
-    els.eg2Status.textContent = `Error: ${err.message}`;
+    els.eg2Status.textContent = `Error: ${err?.message || String(err)}`;
   } finally {
     els.btnEncodeEG2.disabled = false;
   }
